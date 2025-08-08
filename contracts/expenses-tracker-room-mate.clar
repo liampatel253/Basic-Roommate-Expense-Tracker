@@ -92,7 +92,7 @@
     (let (
         (household-id (var-get next-household-id))
         (creator tx-sender)
-        (current-block (block-height))
+        (current-block stacks-block-height)
     )
         (map-set households household-id {
             name: name,
@@ -119,7 +119,7 @@
 (define-public (join-household (household-id uint) (display-name (string-ascii 30)))
     (let (
         (member tx-sender)
-        (current-block (block-height))
+        (current-block stacks-block-height)
     )
         (asserts! (is-some (map-get? households household-id)) ERR-HOUSEHOLD-NOT-FOUND)
         (asserts! (not (is-household-member household-id member)) ERR-ALREADY-MEMBER)
@@ -150,7 +150,7 @@
     (let (
         (expense-id (var-get next-expense-id))
         (payer tx-sender)
-        (current-block (block-height))
+        (current-block stacks-block-height)
         (participant-count (len participants))
         (split-amount (calculate-equal-split amount participant-count))
     )
@@ -171,22 +171,25 @@
         })
 
         ;; Create split records for each participant
-        (map create-expense-split participants expense-id split-amount payer)
+        (fold create-splits-for-participant participants {expense-id: expense-id, split-amount: split-amount, payer: payer})
 
         (var-set next-expense-id (+ expense-id u1))
         (ok expense-id)
     )
 )
 
-;; Helper function to create expense splits
-(define-private (create-expense-split (participant principal) (expense-id uint) (amount-owed uint) (payer principal))
-    (map-set expense-splits
-        {expense-id: expense-id, member: participant}
-        {
-            amount-owed: amount-owed,
-            amount-paid: (if (is-eq participant payer) amount-owed u0),
-            is-settled: (is-eq participant payer)
-        }
+;; Helper function to create expense splits using fold
+(define-private (create-splits-for-participant (participant principal) (context {expense-id: uint, split-amount: uint, payer: principal}))
+    (begin
+        (map-set expense-splits
+            {expense-id: (get expense-id context), member: participant}
+            {
+                amount-owed: (get split-amount context),
+                amount-paid: (if (is-eq participant (get payer context)) (get split-amount context) u0),
+                is-settled: (is-eq participant (get payer context))
+            }
+        )
+        context ;; Return context for fold continuation
     )
 )
 
